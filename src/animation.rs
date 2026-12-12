@@ -7,7 +7,7 @@ use std::io::BufWriter;
 use std::time::Duration;
 
 /// Extract unpremultiplied RGBA8 bytes from tiny-skia pixmap
-fn get_straight_rgba(pixmap: &tiny_skia::Pixmap) -> Vec<u8> {
+pub(crate) fn get_straight_rgba(pixmap: &tiny_skia::Pixmap) -> Vec<u8> {
     let mut data = Vec::with_capacity((pixmap.width() * pixmap.height() * 4) as usize);
     for pixel in pixmap.pixels() {
         let c = pixel.demultiply();
@@ -19,7 +19,7 @@ fn get_straight_rgba(pixmap: &tiny_skia::Pixmap) -> Vec<u8> {
     data
 }
 
-fn validate_frames(frames: &[Canvas]) -> PyResult<(u32, u32)> {
+pub(crate) fn validate_frames(frames: &[Canvas]) -> PyResult<(u32, u32)> {
     if frames.is_empty() {
         return Err(pyo3::exceptions::PyValueError::new_err(
             "frames list cannot be empty",
@@ -122,7 +122,7 @@ pub fn save_apng(
 
     let frame_meta = apng::Frame {
         delay_num: Some(1),
-        delay_den: Some(fps.max(1) as u16),
+        delay_den: Some(fps.clamp(1, u16::MAX as u32) as u16),
         ..Default::default()
     };
 

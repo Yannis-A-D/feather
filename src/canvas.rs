@@ -51,7 +51,8 @@ fn parse_blend_mode(mode_str: &str) -> PyResult<BlendMode> {
         "destination_in" | "dst_in" => Ok(BlendMode::DestinationIn),
         "source_out" | "src_out" => Ok(BlendMode::SourceOut),
         "destination_out" | "dst_out" => Ok(BlendMode::DestinationOut),
-        "source_atyp" | "src_atop" => Ok(BlendMode::SourceAtop),
+        // "source_atyp" kept as an alias: it was the original (misspelled) name.
+        "source_atop" | "src_atop" | "source_atyp" => Ok(BlendMode::SourceAtop),
         "destination_atop" | "dst_atop" => Ok(BlendMode::DestinationAtop),
         "xor" => Ok(BlendMode::Xor),
         "multiply" => Ok(BlendMode::Multiply),
@@ -70,6 +71,55 @@ fn parse_blend_mode(mode_str: &str) -> PyResult<BlendMode> {
             mode_str
         ))),
     }
+}
+
+/// Largest side and total pixel count a canvas may have (1 GiB of RGBA).
+pub(crate) const MAX_CANVAS_SIDE: u32 = 32768;
+pub(crate) const MAX_CANVAS_PIXELS: u64 = 1 << 28;
+
+pub(crate) fn check_canvas_size(width: u32, height: u32) -> PyResult<()> {
+    if width == 0 || height == 0 {
+        return Err(pyo3::exceptions::PyValueError::new_err(
+            "Canvas dimensions must be greater than zero",
+        ));
+    }
+    if width > MAX_CANVAS_SIDE
+        || height > MAX_CANVAS_SIDE
+        || width as u64 * height as u64 > MAX_CANVAS_PIXELS
+    {
+        return Err(pyo3::exceptions::PyValueError::new_err(format!(
+            "Canvas size {}x{} is too large (max side {}, max {} pixels)",
+            width, height, MAX_CANVAS_SIDE, MAX_CANVAS_PIXELS
+        )));
+    }
+    Ok(())
+}
+
+/// Pixel offset for `draw_pixmap`. tiny-skia unwraps `x + width` as i32, so keep offsets
+/// far from i32 limits (anything past +-2^30 is off-canvas anyway). NaN becomes 0.
+pub(crate) fn pixmap_offset(v: f32) -> i32 {
+    const LIMIT: f32 = (1 << 30) as f32;
+    v.round().clamp(-LIMIT, LIMIT) as i32
+}
+
+fn require_finite(name: &str, values: &[f32]) -> PyResult<()> {
+    if values.iter().all(|v| v.is_finite()) {
+        Ok(())
+    } else {
+        Err(pyo3::exceptions::PyValueError::new_err(format!(
+            "{} must be finite numbers (got NaN or infinity)",
+            name
+        )))
+    }
+}
+
+fn finish_path(pb: PathBuilder, what: &str) -> PyResult<tiny_skia::Path> {
+    pb.finish().ok_or_else(|| {
+        pyo3::exceptions::PyValueError::new_err(format!(
+            "Failed to construct {} path (check for NaN/infinite or degenerate coordinates)",
+            what
+        ))
+    })
 }
 
 fn with_paint<F, R>(paint_obj: &Bound<'_, PyAny>, f: F) -> PyResult<R>
@@ -118,11 +168,7 @@ impl Canvas {
     #[new]
     #[pyo3(signature = (width, height, background=None))]
     pub fn new(width: u32, height: u32, background: Option<&Bound<'_, PyAny>>) -> PyResult<Self> {
-        if width == 0 || height == 0 {
-            return Err(pyo3::exceptions::PyValueError::new_err(
-                "Canvas dimensions must be greater than zero",
-            ));
-        }
+        check_canvas_size(width, height)?;
 
         let mut pixmap = Pixmap::new(width, height).ok_or_else(|| {
             pyo3::exceptions::PyMemoryError::new_err("Failed to allocate canvas pixel buffer")
@@ -218,7 +264,7 @@ impl Canvas {
             .ok_or_else(|| pyo3::exceptions::PyValueError::new_err("Invalid clip rect dimensions"))?;
         let mut pb = PathBuilder::new();
         pb.push_rect(rect);
-        let skia_path = pb.finish().unwrap();
+        let skia_path = finish_path(pb, "clip rect")?;
 
         let mut path_obj = Path {
             builder: None,
@@ -228,12 +274,13 @@ impl Canvas {
     }
 
     pub fn clip_circle(&mut self, cx: f32, cy: f32, radius: f32) -> PyResult<()> {
+        require_finite("Clip circle coordinates", &[cx, cy, radius])?;
         if radius <= 0.0 {
             return Err(pyo3::exceptions::PyValueError::new_err("Clip circle radius must be positive"));
         }
         let mut pb = PathBuilder::new();
         pb.push_circle(cx, cy, radius);
-        let skia_path = pb.finish().unwrap();
+        let skia_path = finish_path(pb, "clip circle")?;
 
         let mut path_obj = Path {
             builder: None,
@@ -252,9 +299,11 @@ impl Canvas {
         rx: f32,
         ry: Option<f32>,
     ) -> PyResult<()> {
-        let ry = ry.unwrap_or(rx);
         let mut path = Path::new();
         path.add_rect(x, y, width, height)?;
+        // Same radius clamping as draw_rounded_rect.
+        let rx = rx.max(0.0).min(width / 2.0);
+        let ry = ry.unwrap_or(rx).max(0.0).min(height / 2.0);
         // Use smooth bezier rounded rectangle for clipping
         let right = x + width;
         let bottom = y + height;
@@ -323,8 +372,9 @@ impl Canvas {
             offset_x,
             offset_y,
             c,
-        );
-        Ok(())
+            self.transform,
+            self.mask.as_ref(),
+        )
     }
 
     #[pyo3(signature = (cx, cy, radius, blur=15.0, color=None))]
@@ -351,8 +401,9 @@ impl Canvas {
             0.0,
             0.0,
             c,
-        );
-        Ok(())
+            self.transform,
+            self.mask.as_ref(),
+        )
     }
 
     // --- Modern Typography ---
@@ -372,6 +423,7 @@ impl Canvas {
         } else {
             Color::BLACK
         };
+        text::check_font_size(size)?;
 
         let resolved_font = if let Some(f) = font {
             f.clone()
@@ -387,6 +439,8 @@ impl Canvas {
             y,
             size,
             c,
+            self.transform,
+            self.mask.as_ref(),
         );
         Ok(())
     }
@@ -408,6 +462,7 @@ impl Canvas {
         } else {
             Color::BLACK
         };
+        text::check_font_size(size)?;
 
         let resolved_font = if let Some(f) = font {
             f.clone()
@@ -447,6 +502,8 @@ impl Canvas {
                         cur_y,
                         size,
                         c,
+                        self.transform,
+                        self.mask.as_ref(),
                     );
                     cur_y += size + line_spacing;
                     cur_line = word.to_string();
@@ -468,6 +525,8 @@ impl Canvas {
                     cur_y,
                     size,
                     c,
+                    self.transform,
+                    self.mask.as_ref(),
                 );
                 cur_y += size + line_spacing;
             }
@@ -484,6 +543,7 @@ impl Canvas {
         size: f32,
         font: Option<&Font>,
     ) -> PyResult<(f32, f32)> {
+        text::check_font_size(size)?;
         let resolved_font = if let Some(f) = font {
             f.clone()
         } else {
@@ -503,7 +563,7 @@ impl Canvas {
         width: Option<f32>,
         height: Option<f32>,
     ) -> PyResult<()> {
-        svg_render::render_svg_str(&mut self.pixmap, svg_content, x, y, width, height)
+        svg_render::render_svg_str(&mut self.pixmap, svg_content, x, y, width, height, self.transform)
     }
 
     #[pyo3(signature = (path, x=0.0, y=0.0, width=None, height=None))]
@@ -515,14 +575,24 @@ impl Canvas {
         width: Option<f32>,
         height: Option<f32>,
     ) -> PyResult<()> {
-        svg_render::render_svg_file(&mut self.pixmap, path, x, y, width, height)
+        svg_render::render_svg_file(&mut self.pixmap, path, x, y, width, height, self.transform)
     }
 
     // --- Basic Drawing Primitives ---
 
     pub fn fill(&mut self, color_obj: &Bound<'_, PyAny>) -> PyResult<()> {
         let color = parse_color(color_obj)?;
-        self.pixmap.fill(color);
+        if let Some(mask) = &self.mask {
+            // Inside a clip, replace only the clipped area (pixmap.fill ignores the mask).
+            let mut paint = Paint::default();
+            paint.set_color(color);
+            paint.blend_mode = BlendMode::Source;
+            let full = Rect::from_xywh(0.0, 0.0, self.pixmap.width() as f32, self.pixmap.height() as f32)
+                .ok_or_else(|| pyo3::exceptions::PyValueError::new_err("Invalid canvas size"))?;
+            self.pixmap.fill_rect(full, &paint, Transform::identity(), Some(mask));
+        } else {
+            self.pixmap.fill(color);
+        }
         Ok(())
     }
 
@@ -547,7 +617,7 @@ impl Canvas {
 
         let mut pb = PathBuilder::new();
         pb.push_rect(rect);
-        let path = pb.finish().unwrap();
+        let path = finish_path(pb, "rectangle")?;
 
         self.apply_path_draw(&path, fill, stroke, stroke_width, LineCap::Butt, LineJoin::Miter)
     }
@@ -566,8 +636,8 @@ impl Canvas {
         stroke_width: f32,
     ) -> PyResult<()> {
         let radius_y = ry.unwrap_or(rx);
-        let rx = rx.min(width / 2.0);
-        let ry = radius_y.min(height / 2.0);
+        let rx = rx.max(0.0).min(width / 2.0);
+        let ry = radius_y.max(0.0).min(height / 2.0);
 
         let mut pb = PathBuilder::new();
         let right = x + width;
@@ -605,13 +675,14 @@ impl Canvas {
         stroke: Option<&Bound<'_, PyAny>>,
         stroke_width: f32,
     ) -> PyResult<()> {
+        require_finite("Circle coordinates", &[cx, cy, radius])?;
         if radius <= 0.0 {
             return Err(pyo3::exceptions::PyValueError::new_err("Circle radius must be positive"));
         }
 
         let mut pb = PathBuilder::new();
         pb.push_circle(cx, cy, radius);
-        let path = pb.finish().unwrap();
+        let path = finish_path(pb, "circle")?;
 
         self.apply_path_draw(&path, fill, stroke, stroke_width, LineCap::Round, LineJoin::Round)
     }
@@ -627,6 +698,7 @@ impl Canvas {
         stroke: Option<&Bound<'_, PyAny>>,
         stroke_width: f32,
     ) -> PyResult<()> {
+        require_finite("Ellipse coordinates", &[cx, cy, rx, ry])?;
         if rx <= 0.0 || ry <= 0.0 {
             return Err(pyo3::exceptions::PyValueError::new_err(
                 "Ellipse radii must be positive",
@@ -645,7 +717,7 @@ impl Canvas {
         pb.cubic_to(cx - ox, cy + ry, cx - rx, cy + oy, cx - rx, cy);
         pb.close();
 
-        let path = pb.finish().unwrap();
+        let path = finish_path(pb, "ellipse")?;
         self.apply_path_draw(&path, fill, stroke, stroke_width, LineCap::Round, LineJoin::Round)
     }
 
@@ -663,7 +735,8 @@ impl Canvas {
         let mut pb = PathBuilder::new();
         pb.move_to(x1, y1);
         pb.line_to(x2, y2);
-        let path = pb.finish().unwrap();
+        require_finite("Line coordinates", &[x1, y1, x2, y2])?;
+        let path = finish_path(pb, "line")?;
 
         let cap = parse_line_cap(line_cap)?;
         self.apply_path_draw(&path, None, Some(stroke), stroke_width, cap, LineJoin::Round)
@@ -791,8 +864,8 @@ impl Canvas {
         paint.blend_mode = bm;
 
         self.pixmap.draw_pixmap(
-            x.round() as i32,
-            y.round() as i32,
+            pixmap_offset(x),
+            pixmap_offset(y),
             other.pixmap.as_ref(),
             &paint,
             self.transform,
@@ -819,6 +892,7 @@ impl Canvas {
     }
 
     pub fn blur(&self, sigma: f32) -> PyResult<Canvas> {
+        require_finite("Blur sigma", &[sigma])?;
         let blurred_bytes = filters::fast_gaussian_blur(
             self.pixmap.data(),
             self.pixmap.width(),
@@ -885,26 +959,30 @@ impl Canvas {
         let rgba = img.to_rgba8();
         let (w, h) = rgba.dimensions();
         let mut canvas = Canvas::new(w, h, None)?;
-        canvas.pixmap.data_mut().copy_from_slice(rgba.as_raw());
+        // Decoded images are straight alpha; the pixmap stores premultiplied pixels.
+        for (dst, src) in canvas.pixmap.pixels_mut().iter_mut().zip(rgba.pixels()) {
+            let [r, g, b, a] = src.0;
+            *dst = tiny_skia::ColorU8::from_rgba(r, g, b, a).premultiply();
+        }
         Ok(canvas)
     }
 
     #[pyo3(signature = (path, quality=None))]
     pub fn save(&self, path: &str, quality: Option<u8>) -> PyResult<()> {
-        let file = File::create(path).map_err(|e| {
-            pyo3::exceptions::PyIOError::new_err(format!("Failed to create file '{}': {}", path, e))
-        })?;
-        let writer = BufWriter::new(file);
-
         let ext = StdPath::new(path)
             .extension()
             .and_then(|s| s.to_str())
             .unwrap_or("png")
             .to_lowercase();
+        if !matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp") {
+            return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                "Unsupported image format '{}'. Supported: .png, .jpg, .jpeg, .webp",
+                ext
+            )));
+        }
 
         let w = self.pixmap.width();
         let h = self.pixmap.height();
-        let data = self.pixmap.data();
 
         match ext.as_str() {
             "png" => {
@@ -913,7 +991,12 @@ impl Canvas {
                 })?;
             }
             "jpg" | "jpeg" => {
-                let img_buf = image::RgbaImage::from_raw(w, h, data.to_vec()).ok_or_else(|| {
+                let file = File::create(path).map_err(|e| {
+                    pyo3::exceptions::PyIOError::new_err(format!("Failed to create file '{}': {}", path, e))
+                })?;
+                let writer = BufWriter::new(file);
+                // JPEG has no alpha: premultiplied RGB is the image composited over black.
+                let img_buf = image::RgbaImage::from_raw(w, h, self.pixmap.data().to_vec()).ok_or_else(|| {
                     pyo3::exceptions::PyRuntimeError::new_err("Failed to construct image buffer")
                 })?;
                 let rgb_buf = image::DynamicImage::ImageRgba8(img_buf).to_rgb8();
@@ -931,7 +1014,9 @@ impl Canvas {
                     })?;
             }
             "webp" => {
-                let img_buf = image::RgbaImage::from_raw(w, h, data.to_vec()).ok_or_else(|| {
+                // WebP keeps alpha, so it needs straight (non-premultiplied) RGBA.
+                let data = crate::animation::get_straight_rgba(&self.pixmap);
+                let img_buf = image::RgbaImage::from_raw(w, h, data).ok_or_else(|| {
                     pyo3::exceptions::PyRuntimeError::new_err("Failed to construct image buffer")
                 })?;
                 let dyn_img = image::DynamicImage::ImageRgba8(img_buf);
@@ -977,6 +1062,13 @@ impl Canvas {
         line_cap: LineCap,
         line_join: LineJoin,
     ) -> PyResult<()> {
+        if stroke.is_some() && !stroke_width.is_finite() {
+            return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                "stroke_width must be a finite number, got {}",
+                stroke_width
+            )));
+        }
+        // Negative widths draw no stroke (tiny-skia skips them), as before.
         if let Some(fill_obj) = fill {
             with_paint(fill_obj, |paint| {
                 self.pixmap.fill_path(

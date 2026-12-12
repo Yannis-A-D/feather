@@ -5,7 +5,7 @@ Area and Line charts with smooth cubic spline interpolation and gradient fills.
 from __future__ import annotations
 from typing import List, Tuple, Sequence, Optional
 from feather import Canvas, LinearGradient
-from .theme import Theme, resolve_theme
+from .theme import Theme, resolve_theme, with_alpha
 from .animation import AnimatableChartMixin
 
 
@@ -67,13 +67,9 @@ class AreaChart(AnimatableChartMixin):
         Compute smooth Catmull-Rom to cubic Bézier spline SVG path data
         for both the stroke line and the closed area polygon.
         """
-        if not points:
+        if len(points) < 2:
+            # A lone "M x y" is not a buildable path; single points are drawn as markers only
             return "", ""
-        if len(points) == 1:
-            x, y = points[0]
-            line_path = f"M {x:.2f} {y:.2f}"
-            area_path = f"M {x:.2f} {y:.2f} L {x:.2f} {bottom_y:.2f} Z"
-            return line_path, area_path
 
         if not self.smooth or len(points) == 2:
             # Linear polyline
@@ -134,7 +130,7 @@ class AreaChart(AnimatableChartMixin):
             return canvas
 
         # Collect min / max across all series
-        all_vals = [v for s in self.series for v in s["values"]]
+        all_vals = getattr(self, "_scale_values", None) or [v for s in self.series for v in s["values"]]
         if not all_vals:
             all_vals = [0.0]
         min_v = min(all_vals)
@@ -175,19 +171,20 @@ class AreaChart(AnimatableChartMixin):
             line_svg, area_svg = self._calculate_spline_path(pts, bottom_y)
 
             # Area gradient fill
-            if s["fill_opacity"] > 0.0:
+            if area_svg and s["fill_opacity"] > 0.0:
                 grad = LinearGradient(
                     0, top_y, 0, bottom_y,
-                    [(0.0, s["color"]), (1.0, "rgba(0, 0, 0, 0.0)")]
+                    [(0.0, with_alpha(s["color"], s["fill_opacity"])), (1.0, "rgba(0, 0, 0, 0.0)")]
                 )
                 canvas.draw_svg_path(area_svg, fill=grad)
 
             # Smooth curve line
-            canvas.draw_svg_path(
-                line_svg,
-                stroke=s["color"],
-                stroke_width=s["stroke_width"],
-            )
+            if line_svg:
+                canvas.draw_svg_path(
+                    line_svg,
+                    stroke=s["color"],
+                    stroke_width=s["stroke_width"],
+                )
 
             # Data point markers
             if self.show_points:

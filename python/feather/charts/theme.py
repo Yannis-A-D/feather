@@ -3,7 +3,7 @@ Visual themes and color palettes for Feather Charts.
 """
 
 from __future__ import annotations
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import List
 
 
@@ -71,9 +71,25 @@ THEMES = {
 }
 
 
+def with_alpha(color: str, alpha: float) -> str:
+    """Apply alpha to a #rgb / #rrggbb color; any other color string is returned unchanged."""
+    # shortcut: named/rgb()/hsl() colors stay opaque, parse them natively if non-hex palettes matter
+    h = color.lstrip("#") if isinstance(color, str) and color.startswith("#") else ""
+    if len(h) == 3:
+        h = "".join(c * 2 for c in h)
+    if len(h) != 6:
+        return color
+    try:
+        r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    except ValueError:
+        return color
+    return f"rgba({r}, {g}, {b}, {max(0.0, min(1.0, alpha))})"
+
+
 def resolve_theme(theme_input: Theme | str | None) -> Theme:
     if isinstance(theme_input, Theme):
-        return theme_input
+        # Charts index into the palette, so an empty one would divide by zero
+        return theme_input if theme_input.palette else replace(theme_input, palette=list(THEME_DARK.palette))
     if isinstance(theme_input, str):
         return THEMES.get(theme_input.lower(), THEME_DARK)
     return THEME_DARK

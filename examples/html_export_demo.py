@@ -7,10 +7,9 @@ fully interactive HTML document with smooth pan, infinite zoom, and HUD pixel in
 import os
 import sys
 
-# Ensure parent directory is on sys.path
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from examples.blueprint_demo import generate_blueprint
+from blueprint_demo import generate_blueprint
 import feather
 
 def run_html_export():

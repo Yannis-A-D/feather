@@ -1,28 +1,34 @@
 use rayon::prelude::*;
 
+// Pixels are premultiplied RGBA: a color channel must never exceed its alpha.
+
 pub fn adjust_brightness_inplace(pixels: &mut [u8], factor: f32) {
     pixels.par_chunks_exact_mut(4).for_each(|chunk| {
+        let a = chunk[3] as f32;
         for c in 0..3 {
             let val = chunk[c] as f32 * factor;
-            chunk[c] = val.clamp(0.0, 255.0) as u8;
+            chunk[c] = val.clamp(0.0, a) as u8;
         }
     });
 }
 
 pub fn adjust_contrast_inplace(pixels: &mut [u8], factor: f32) {
     pixels.par_chunks_exact_mut(4).for_each(|chunk| {
+        let a = chunk[3] as f32;
+        let mid = 128.0 / 255.0 * a;
         for c in 0..3 {
-            let val = (chunk[c] as f32 - 128.0) * factor + 128.0;
-            chunk[c] = val.clamp(0.0, 255.0) as u8;
+            let val = (chunk[c] as f32 - mid) * factor + mid;
+            chunk[c] = val.clamp(0.0, a) as u8;
         }
     });
 }
 
 pub fn invert_inplace(pixels: &mut [u8]) {
     pixels.par_chunks_exact_mut(4).for_each(|chunk| {
-        chunk[0] = 255 - chunk[0];
-        chunk[1] = 255 - chunk[1];
-        chunk[2] = 255 - chunk[2];
+        let a = chunk[3];
+        chunk[0] = a.saturating_sub(chunk[0]);
+        chunk[1] = a.saturating_sub(chunk[1]);
+        chunk[2] = a.saturating_sub(chunk[2]);
     });
 }
 
@@ -44,11 +50,12 @@ pub fn fast_gaussian_blur(
     height: u32,
     sigma: f32,
 ) -> Vec<u8> {
-    if sigma <= 0.0 || width == 0 || height == 0 {
+    if !(sigma > 0.0) || !sigma.is_finite() || width == 0 || height == 0 {
         return src.to_vec();
     }
 
-    let radius = (sigma * 3.0).ceil() as i32;
+    // Taps past the image edge only re-sample the clamped border, so cap the radius.
+    let radius = ((sigma as f64 * 3.0).ceil() as i64).min(width.max(height) as i64) as i32;
     let size = (radius * 2 + 1) as usize;
     let mut kernel = vec![0.0f32; size];
     let two_sigma_sq = 2.0 * sigma * sigma;
@@ -128,4 +135,28 @@ pub fn fast_gaussian_blur(
         });
 
     dst
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn blur_survives_huge_and_nan_sigma() {
+        let src = vec![255u8; 4 * 4 * 4];
+        assert_eq!(fast_gaussian_blur(&src, 4, 4, 1e30), src);
+        assert_eq!(fast_gaussian_blur(&src, 4, 4, f32::INFINITY), src);
+        assert_eq!(fast_gaussian_blur(&src, 4, 4, f32::NAN), src);
+    }
+
+    #[test]
+    fn filters_keep_premultiplied_invariant() {
+        let mut px = vec![0u8, 0, 0, 0, 40, 20, 10, 100];
+        invert_inplace(&mut px);
+        assert_eq!(px, vec![0, 0, 0, 0, 60, 80, 90, 100]);
+        adjust_brightness_inplace(&mut px, 5.0);
+        assert!(px[4..7].iter().all(|&c| c <= 100));
+        adjust_contrast_inplace(&mut px, 5.0);
+        assert!(px[4..7].iter().all(|&c| c <= 100));
+    }
 }

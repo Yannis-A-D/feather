@@ -1,5 +1,7 @@
+use crate::canvas::check_canvas_size;
 use crate::filters;
-use tiny_skia::{Color, FillRule, Paint, PathBuilder, Pixmap, PixmapPaint, Rect, Transform};
+use pyo3::prelude::*;
+use tiny_skia::{Color, FillRule, Mask, Paint, PathBuilder, Pixmap, PixmapPaint, Rect, Transform};
 
 pub fn render_drop_shadow_rect(
     dst: &mut Pixmap,
@@ -13,19 +15,37 @@ pub fn render_drop_shadow_rect(
     offset_x: f32,
     offset_y: f32,
     color: Color,
-) {
+    transform: Transform,
+    mask: Option<&Mask>,
+) -> PyResult<()> {
+    if ![x, y, w, h, rx, ry, blur_sigma, offset_x, offset_y].iter().all(|v| v.is_finite()) {
+        return Err(pyo3::exceptions::PyValueError::new_err(
+            "Shadow parameters must be finite numbers (got NaN or infinity)",
+        ));
+    }
     if blur_sigma <= 0.0 && offset_x == 0.0 && offset_y == 0.0 {
-        return;
+        return Ok(());
+    }
+    if w <= 0.0 || h <= 0.0 {
+        return Ok(());
     }
 
-    let pad = (blur_sigma * 3.0).ceil().max(1.0) as u32 + 4;
-    let pad_f = pad as f32;
-    let sw = (w.ceil() as u32) + pad * 2;
-    let sh = (h.ceil() as u32) + pad * 2;
+    // Compute the padded buffer size in f64 so huge inputs can't wrap u32.
+    let pad_f64 = (blur_sigma.max(0.0) as f64 * 3.0).ceil().max(1.0) + 4.0;
+    let sw_f = w.ceil() as f64 + pad_f64 * 2.0;
+    let sh_f = h.ceil() as f64 + pad_f64 * 2.0;
+    if sw_f > u32::MAX as f64 || sh_f > u32::MAX as f64 {
+        return Err(pyo3::exceptions::PyValueError::new_err(
+            "Shadow size/blur is too large",
+        ));
+    }
+    let (sw, sh) = (sw_f as u32, sh_f as u32);
+    check_canvas_size(sw, sh)?;
+    let pad_f = pad_f64 as f32;
 
     let mut temp = match Pixmap::new(sw, sh) {
         Some(p) => p,
-        None => return,
+        None => return Ok(()),
     };
 
     let mut pb = PathBuilder::new();
@@ -70,7 +90,7 @@ pub fn render_drop_shadow_rect(
     // Modulate alpha and tint with the shadow color
     let mut shadow_pixmap = match Pixmap::new(sw, sh) {
         Some(p) => p,
-        None => return,
+        None => return Ok(()),
     };
 
     let cr = (color.red() * 255.0).round() as u32;
@@ -96,11 +116,12 @@ pub fn render_drop_shadow_rect(
     }
 
     // Draw shadow onto destination canvas
-    let target_x = (x + offset_x - pad_f).round() as i32;
-    let target_y = (y + offset_y - pad_f).round() as i32;
+    let target_x = crate::canvas::pixmap_offset(x + offset_x - pad_f);
+    let target_y = crate::canvas::pixmap_offset(y + offset_y - pad_f);
 
     let pp = PixmapPaint::default();
-    dst.draw_pixmap(target_x, target_y, shadow_pixmap.as_ref(), &pp, Transform::identity(), None);
+    dst.draw_pixmap(target_x, target_y, shadow_pixmap.as_ref(), &pp, transform, mask);
+    Ok(())
 }
 
 pub fn render_drop_shadow_circle(
@@ -112,7 +133,9 @@ pub fn render_drop_shadow_circle(
     offset_x: f32,
     offset_y: f32,
     color: Color,
-) {
+    transform: Transform,
+    mask: Option<&Mask>,
+) -> PyResult<()> {
     let d = radius * 2.0;
     render_drop_shadow_rect(
         dst,
@@ -126,5 +149,7 @@ pub fn render_drop_shadow_circle(
         offset_x,
         offset_y,
         color,
-    );
+        transform,
+        mask,
+    )
 }

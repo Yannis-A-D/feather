@@ -244,7 +244,7 @@ class Canvas(_NativeCanvas):
     @classmethod
     def open(cls, path: str) -> Canvas:
         """Load an image file (PNG, JPEG, WebP, BMP, TIFF) into a Canvas."""
-        return _NativeCanvas.open(path)
+        return _NativeCanvas.open(os.fspath(path))
 
     @classmethod
     def from_bytes(cls, width: int, height: int, data: bytes) -> Canvas:
@@ -262,6 +262,7 @@ _NativeCanvas.clipping_circle = Canvas.clipping_circle
 _NativeCanvas.transform_scope = Canvas.transform_scope
 _NativeCanvas.to_pillow = Canvas.to_pillow
 _NativeCanvas.to_numpy = Canvas.to_numpy
+_NativeCanvas._repr_png_ = Canvas._repr_png_
 
 
 from . import charts

@@ -1,119 +1,109 @@
+"""Feather vs Pillow benchmark.
+
+Each case runs once to warm up, then REPEAT times; the table shows the median.
+Pillow's ImageDraw has no anti-aliasing, so for drawing there is also a
+"Pillow 4x" row: drawn at 4x size and shrunk with LANCZOS, which is the usual
+way to get smooth edges from Pillow. That row is the fair quality comparison.
+
+Run: python tests/benchmark.py            (prints a Markdown table)
+"""
+
+import os
+import platform
+import statistics
 import time
-import sys
+
 from PIL import Image, ImageDraw
-import numpy as np
 
-def run_benchmarks():
-    print("=" * 60)
-    print("  Feather vs Pillow (PIL) Performance Benchmark")
-    print("=" * 60)
+from feather import Canvas, batch_resize
 
-    try:
-        from feather import Canvas, batch_resize
-    except ImportError as e:
-        print(f"Error importing feather: {e}")
-        return
+REPEAT = 7
+W = H = 1000
 
-    # Benchmark 1: Drawing 5,000 circles
-    n_circles = 5000
-    w, h = 1000, 1000
 
-    print(f"\n[1/4] Benchmarking: Drawing {n_circles} Circles (1000x1000 canvas)")
+def timed(fn):
+    fn()  # warm-up
+    runs = []
+    for _ in range(REPEAT):
+        start = time.perf_counter()
+        fn()
+        runs.append(time.perf_counter() - start)
+    return statistics.median(runs)
 
-    # Pillow
-    start = time.perf_counter()
-    pil_img = Image.new("RGBA", (w, h), (20, 20, 30, 255))
-    pil_draw = ImageDraw.Draw(pil_img)
-    for i in range(n_circles):
-        cx = (i * 37) % 900 + 50
-        cy = (i * 47) % 900 + 50
-        r = 25
-        pil_draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(243, 139, 168, 200), outline=(205, 214, 244, 255), width=2)
-    pil_time = time.perf_counter() - start
-    print(f"  Pillow:     {pil_time:.4f}s  (Jagged edges, no anti-aliasing)")
 
-    # PixelForge
-    start = time.perf_counter()
-    pf_canvas = Canvas(w, h, background="#14141e")
-    for i in range(n_circles):
-        cx = (i * 37) % 900 + 50
-        cy = (i * 47) % 900 + 50
-        r = 25
-        pf_canvas.draw_circle(cx, cy, r, fill="#f38ba8c8", stroke="#cdd6f4", stroke_width=2.0)
-    pf_time = time.perf_counter() - start
-    speedup = pil_time / pf_time if pf_time > 0 else 1.0
-    print(f"  Feather:    {pf_time:.4f}s  (Flawless subpixel anti-aliasing) -> {speedup:.2f}x speedup")
+def circles_pil(scale=1):
+    img = Image.new("RGBA", (W * scale, H * scale), (20, 20, 30, 255))
+    d = ImageDraw.Draw(img)
+    r = 25 * scale
+    for i in range(5000):
+        cx, cy = ((i * 37) % 900 + 50) * scale, ((i * 47) % 900 + 50) * scale
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(243, 139, 168, 200),
+                  outline=(205, 214, 244, 255), width=2 * scale)
+    if scale > 1:
+        img = img.resize((W, H), Image.Resampling.LANCZOS)
+    return img
 
-    # Benchmark 2: Drawing 2,500 Rounded Rectangles
-    n_rects = 2500
-    print(f"\n[2/4] Benchmarking: Drawing {n_rects} Rounded Rectangles")
 
-    # Pillow
-    start = time.perf_counter()
-    pil_img = Image.new("RGBA", (w, h), (20, 20, 30, 255))
-    pil_draw = ImageDraw.Draw(pil_img)
-    for i in range(n_rects):
-        x = (i * 29) % 800 + 20
-        y = (i * 31) % 800 + 20
-        pil_draw.rounded_rectangle([x, y, x + 120, y + 80], radius=16, fill=(137, 180, 250, 180), outline=(245, 224, 220, 255), width=2)
-    pil_time = time.perf_counter() - start
-    print(f"  Pillow:     {pil_time:.4f}s")
+def circles_feather():
+    c = Canvas(W, H, background="#14141e")
+    for i in range(5000):
+        c.draw_circle((i * 37) % 900 + 50, (i * 47) % 900 + 50, 25, fill="#f38ba8c8",
+                      stroke="#cdd6f4", stroke_width=2.0)
+    return c
 
-    # PixelForge
-    start = time.perf_counter()
-    pf_canvas = Canvas(w, h, background="#14141e")
-    for i in range(n_rects):
-        x = (i * 29) % 800 + 20
-        y = (i * 31) % 800 + 20
-        pf_canvas.draw_rounded_rect(x, y, 120, 80, rx=16, fill="#89b4fab4", stroke="#f5e0dc", stroke_width=2.0)
-    pf_time = time.perf_counter() - start
-    speedup = pil_time / pf_time if pf_time > 0 else 1.0
-    print(f"  Feather:    {pf_time:.4f}s  -> {speedup:.2f}x speedup")
 
-    # Benchmark 3: High-Quality Image Resizing (Bilinear)
-    n_resizes = 100
-    print(f"\n[3/4] Benchmarking: Resizing 1920x1080 -> 512x512 ({n_resizes} iterations)")
+def rects_pil(scale=1):
+    img = Image.new("RGBA", (W * scale, H * scale), (20, 20, 30, 255))
+    d = ImageDraw.Draw(img)
+    for i in range(2500):
+        x, y = ((i * 29) % 800 + 20) * scale, ((i * 31) % 800 + 20) * scale
+        d.rounded_rectangle([x, y, x + 120 * scale, y + 80 * scale], radius=16 * scale,
+                            fill=(137, 180, 250, 180), outline=(245, 224, 220, 255), width=2 * scale)
+    if scale > 1:
+        img = img.resize((W, H), Image.Resampling.LANCZOS)
+    return img
 
-    source_pil = Image.new("RGBA", (1920, 1080), (100, 150, 200, 255))
-    source_pf = Canvas(1920, 1080, background="#6496c8")
 
-    # Pillow resize
-    start = time.perf_counter()
-    for _ in range(n_resizes):
-        _ = source_pil.resize((512, 512), resample=Image.Resampling.BILINEAR)
-    pil_time = time.perf_counter() - start
-    print(f"  Pillow:     {pil_time:.4f}s")
+def rects_feather():
+    c = Canvas(W, H, background="#14141e")
+    for i in range(2500):
+        c.draw_rounded_rect((i * 29) % 800 + 20, (i * 31) % 800 + 20, 120, 80, rx=16,
+                            fill="#89b4fab4", stroke="#f5e0dc", stroke_width=2.0)
+    return c
 
-    # Feather SIMD resize
-    start = time.perf_counter()
-    for _ in range(n_resizes):
-        _ = source_pf.resize(512, 512, filter="bilinear")
-    pf_time = time.perf_counter() - start
-    speedup = pil_time / pf_time if pf_time > 0 else 1.0
-    print(f"  Feather:    {pf_time:.4f}s  -> {speedup:.2f}x speedup (SIMD)")
 
-    # Benchmark 4: Multi-core Batch Resizing
-    batch_count = 50
-    print(f"\n[4/4] Benchmarking: Batch Resizing {batch_count} Images (1920x1080 -> 256x256)")
-    batch_pil = [source_pil.copy() for _ in range(batch_count)]
-    batch_pf = [source_pf.clone_canvas() for _ in range(batch_count)]
+def run():
+    src_pil = Image.effect_noise((1920, 1080), 64).convert("RGBA")  # real detail, not a flat colour
+    src_pf = Canvas.from_pillow(src_pil)
+    batch_pil = [src_pil.copy() for _ in range(50)]
+    batch_pf = [src_pf.clone_canvas() for _ in range(50)]
 
-    # Pillow sequential
-    start = time.perf_counter()
-    _ = [img.resize((256, 256), resample=Image.Resampling.BILINEAR) for img in batch_pil]
-    pil_time = time.perf_counter() - start
-    print(f"  Pillow (Single-threaded): {pil_time:.4f}s")
+    rows = [
+        ("5,000 circles, 1000x1000", [
+            ("Pillow (no anti-aliasing)", lambda: circles_pil()),
+            ("Pillow 4x + LANCZOS (smooth)", lambda: circles_pil(4)),
+            ("Feather (smooth)", circles_feather)]),
+        ("2,500 rounded rects, 1000x1000", [
+            ("Pillow (no anti-aliasing)", lambda: rects_pil()),
+            ("Pillow 4x + LANCZOS (smooth)", lambda: rects_pil(4)),
+            ("Feather (smooth)", rects_feather)]),
+        ("Resize 1920x1080 to 512x512, bilinear", [
+            ("Pillow", lambda: src_pil.resize((512, 512), Image.Resampling.BILINEAR)),
+            ("Feather", lambda: src_pf.resize(512, 512, filter="bilinear"))]),
+        ("Resize 50 images to 256x256", [
+            ("Pillow, one thread", lambda: [i.resize((256, 256), Image.Resampling.BILINEAR) for i in batch_pil]),
+            ("Feather batch_resize, all cores", lambda: batch_resize(batch_pf, 256, 256, filter="bilinear"))]),
+    ]
 
-    # Feather Rayon parallel
-    start = time.perf_counter()
-    _ = batch_resize(batch_pf, 256, 256, filter="bilinear")
-    pf_time = time.perf_counter() - start
-    speedup = pil_time / pf_time if pf_time > 0 else 1.0
-    print(f"  Feather (Multi-Core):     {pf_time:.4f}s  -> {speedup:.2f}x speedup")
+    print(f"Machine: {platform.machine()}, {os.cpu_count()} cores, {platform.system()} {platform.release()}, "
+          f"Python {platform.python_version()}, Pillow {Image.__version__}. Median of {REPEAT} runs.\n")
+    print("| Task | Library | Time |")
+    print("|---|---|---|")
+    for task, cases in rows:
+        for name, fn in cases:
+            print(f"| {task} | {name} | {timed(fn) * 1000:.1f} ms |")
+            task = ""
 
-    print("\n" + "=" * 60)
-    print("Benchmark complete!")
-    print("=" * 60)
 
 if __name__ == "__main__":
-    run_benchmarks()
+    run()
