@@ -41,6 +41,11 @@ pub fn batch_blur(
     images: Vec<Canvas>,
     sigma: f32,
 ) -> PyResult<Vec<Canvas>> {
+    if !sigma.is_finite() {
+        return Err(pyo3::exceptions::PyValueError::new_err(
+            "Blur sigma must be a finite number",
+        ));
+    }
     py.allow_threads(|| {
         images
             .into_par_iter()

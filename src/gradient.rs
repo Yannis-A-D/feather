@@ -27,15 +27,22 @@ fn parse_stops(stops_obj: &Bound<'_, PyAny>) -> PyResult<Vec<GradientStop>> {
             ));
         }
         let pos: f32 = tuple.get_item(0)?.extract()?;
+        if !pos.is_finite() {
+            return Err(pyo3::exceptions::PyValueError::new_err(
+                "Gradient stop offset must be a finite number",
+            ));
+        }
         let color = parse_color(&tuple.get_item(1)?)?;
-        stops.push(GradientStop::new(pos.clamp(0.0, 1.0), color));
+        stops.push((pos.clamp(0.0, 1.0), color));
     }
     if stops.len() < 2 {
         return Err(pyo3::exceptions::PyValueError::new_err(
             "Gradient must have at least 2 color stops",
         ));
     }
-    Ok(stops)
+    // tiny-skia expects ascending offsets; stable sort keeps hard stops (equal offsets) in order.
+    stops.sort_by(|a, b| a.0.total_cmp(&b.0));
+    Ok(stops.into_iter().map(|(p, c)| GradientStop::new(p, c)).collect())
 }
 
 #[pyclass]
@@ -107,7 +114,7 @@ impl RadialGradient {
         stops: &Bound<'_, PyAny>,
         spread_mode: &str,
     ) -> PyResult<Self> {
-        if radius <= 0.0 {
+        if !(radius > 0.0) || !radius.is_finite() {
             return Err(pyo3::exceptions::PyValueError::new_err(
                 "Radial gradient radius must be positive",
             ));

@@ -80,7 +80,7 @@ class BarChart(AnimatableChartMixin):
         num_cats = len(self.categories)
         num_series = len(self.series)
 
-        all_vals = [v for s in self.series for v in s["values"]]
+        all_vals = getattr(self, "_scale_values", None) or [v for s in self.series for v in s["values"]]
         max_val = max(all_vals) if all_vals else 1.0
         if max_val <= 0.0:
             max_val = 1.0
@@ -154,7 +154,7 @@ class BarChart(AnimatableChartMixin):
 
                 for s_idx, s in enumerate(self.series):
                     val = s["values"][cat_idx] if cat_idx < len(s["values"]) else 0.0
-                    bar_len = (val / max_val) * plot_w
+                    bar_len = max(0.0, val / max_val) * plot_w
                     by = group_y + s_idx * single_bar_h
                     bh = max(2.0, single_bar_h - 4.0)
 

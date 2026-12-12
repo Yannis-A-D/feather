@@ -6,7 +6,7 @@ from __future__ import annotations
 import math
 from typing import List, Sequence, Optional
 from feather import Canvas
-from .theme import Theme, resolve_theme
+from .theme import Theme, resolve_theme, with_alpha
 from .animation import AnimatableChartMixin
 
 
@@ -76,7 +76,7 @@ class RadarChart(AnimatableChartMixin):
         radius = min(self.width, self.height) * 0.35
 
         # Determine Max Value
-        all_vals = [v for s in self.series for v in s["values"]]
+        all_vals = getattr(self, "_scale_values", None) or [v for s in self.series for v in s["values"]]
         max_val = self.max_value or (max(all_vals) if all_vals else 100.0)
         if max_val <= 0:
             max_val = 100.0
@@ -125,11 +125,9 @@ class RadarChart(AnimatableChartMixin):
                 series_points.append((px, py))
 
             # Translucent fill
-            fill_color = s["color"]
-            # Convert hex to rgba if needed or use semi-transparent stroke
             canvas.draw_polygon(
                 series_points,
-                fill="rgba(255, 255, 255, 0.08)",
+                fill=with_alpha(s["color"], s["fill_opacity"]) if s["fill_opacity"] > 0.0 else None,
                 stroke=s["color"],
                 stroke_width=2.5,
             )

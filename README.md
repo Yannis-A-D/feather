@@ -3,7 +3,6 @@
 [![Rust](https://img.shields.io/badge/Rust-1.75%2B-orange.svg?logo=rust)](https://www.rust-lang.org)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg?logo=python)](https://python.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![SIMD Accelerated](https://img.shields.io/badge/SIMD-AVX2%20%7C%20SSE4.1%20%7C%20NEON-red.svg)](https://github.com)
 
 <p align="center">
   <img src="assets/hero_banner.png" alt="Feather Banner" width="100%" />
@@ -11,9 +10,9 @@
 
 🤖 *Note: This README documentation was created by AI.*
 
-**Feather** is a high-performance, memory-safe 2D vector graphics and image processing extension for Python, built from the ground up in **Rust**.
+**Feather** is a 2D vector graphics and image processing library for Python, written in **Rust** on top of [`tiny-skia`](https://github.com/RazrFalcon/tiny-skia).
 
-Designed as a modern, superior alternative to Pillow's (`PIL.ImageDraw`) rendering engine, Feather provides **flawless subpixel anti-aliasing**, **feathered soft edges**, **SIMD acceleration**, **modern typography**, **native drop shadows**, **clipping masks**, **SVG rendering with `resvg`**, **animated GIFs**, and seamless integration with **NumPy** and **Pillow**.
+It draws anti-aliased shapes, paths, gradients, text, shadows and SVGs, and adds charts, UI cards, isometric block scenes, animations and a desktop viewer, with a two-way bridge to **NumPy** and **Pillow**.
 
 ---
 
@@ -21,67 +20,82 @@ Designed as a modern, superior alternative to Pillow's (`PIL.ImageDraw`) renderi
 
 | Feature | Pillow (`PIL.ImageDraw`) | Feather |
 | :--- | :--- | :--- |
-| **Anti-Aliasing** | ❌ Jagged, pixelated edges | 🪶 **Flawless subpixel anti-aliasing & soft edges** |
-| **Typography & Text Layout** | ⚠️ Clunky bounds, no word-wrap | 🪶 **Subpixel fontdue engine with automatic word-wrap** |
+| **Anti-Aliasing** | ❌ Jagged edges (no anti-aliasing) | 🪶 **Smooth anti-aliased edges on every shape and path** |
+| **Typography & Text Layout** | ⚠️ No word-wrap | 🪶 **`fontdue` text with automatic word-wrap** |
 | **Inline Markdown & Rich Text** | ❌ 1 font/color per call | 🪶 **`draw_markdown`: `**bold**`, `*italic*`, `<color>` tags** |
 | **UI Component Engine** | ❌ None (manual coordinate math) | 🪶 **Auto-layout Cards, Flex Stacks, Badges (`feather.ui`)** |
-| **Multi-Core CLI Tool** | ❌ None | 🪶 **`feather` command for SIMD bulk processing & telemetry** |
-| **Drop Shadows & Glows** | ❌ None (requires 15+ lines of blur hacks) | 🪶 **Native 1-line diffused drop shadows & glows** |
-| **Clipping Masks** | ⚠️ Manual `putalpha` masks | 🪶 **Native context managers (`clipping_circle`, etc.)** |
-| **Transformation Matrix** | ⚠️ Limited image-level transforms | 🪶 **State stack: `rotate`, `scale`, `translate`** |
-| **SVG File Rendering** | ❌ None (requires CairoSVG + GTK DLLs) | 🪶 **Built-in pure Rust `resvg` (0 C dependencies)** |
-| **Built-in Modern Charts** | ❌ None (requires heavy Matplotlib) | 🪶 **Zero-dependency Area, Bar, Donut, Radar, & Gauges (`feather.charts`)** |
-| **Animated Chart Transitions** | ❌ None | 🪶 **60 FPS entrance transitions (`render_animation`)** |
-| **Interactive HTML Export** | ❌ None | 🪶 **Zero-dependency offline pan/zoom viewer (`save_html`)** |
-| **Jupyter Notebook Display** | ⚠️ Clunky boilerplate | 🪶 **Native `_repr_png_()` instant cell rendering** |
-| **Live Interactive Viewer** | ❌ None (only slow external Photo Viewer) | 🪶 **60 FPS desktop window with pan, zoom, & live pixel loupe** |
-| **Modern Animation (WebP/APNG)** | ❌ Poor/None | 🪶 **68% smaller WebP & 32-bit lossless APNG** |
-| **Rounded Rectangles** | ⚠️ Basic or broken corner radii | 🪶 **Smooth bezier rounded corners (`rx`, `ry`)** |
-| **Gradients** | ❌ None (requires manual loops) | 🪶 **Linear & Radial Gradients with stops** |
-| **Vector Paths** | ❌ Limited polylines | 🪶 **Quadratic/Cubic Beziers & SVG `d` Paths** |
-| **Multi-Core / GIL** | ❌ Locks Python GIL, single-threaded | 🪶 **Multi-core Rayon parallelism, GIL released** |
-| **Image Resizing** | ⚠️ Standard CPU resampling | 🪶 **SIMD-accelerated (AVX2/SSE4.1)** |
-| **Blend Modes** | ⚠️ Basic alpha compositing | 🪶 **24+ Blend Modes (Multiply, Screen, etc.)** |
-| **NumPy / Pillow Bridge** | ⚠️ Slow conversions | 🪶 **Direct zero-copy buffer interop** |
+| **Isometric Block Scenes** | ❌ None | 🪶 **`feather.iso`: textured voxel scenes with face shading and hidden-face culling** |
+| **CLI Tool** | ❌ None | 🪶 **`feather` command: info, resize, convert, blur, view** |
+| **Drop Shadows & Glows** | ❌ None (blur by hand) | 🪶 **One call: `draw_drop_shadow`, `draw_glow`** |
+| **Clipping Masks** | ⚠️ Manual `putalpha` masks | 🪶 **Context managers (`clipping_circle`, etc.)** |
+| **Transformation Matrix** | ⚠️ Image-level transforms only | 🪶 **State stack: `rotate`, `scale`, `translate` (shapes, text, shadows and SVG all follow it)** |
+| **SVG File Rendering** | ❌ None (needs CairoSVG) | 🪶 **Built-in pure-Rust `resvg`** |
+| **Built-in Charts** | ❌ None (needs Matplotlib) | 🪶 **Area, Bar, Donut, Radar and Gauge (`feather.charts`)** |
+| **Animated Chart Transitions** | ❌ None | 🪶 **Eased entrance animations (`render_animation`)** |
+| **Interactive HTML Export** | ❌ None | 🪶 **Self-contained offline pan/zoom viewer (`save_html`)** |
+| **Jupyter Notebook Display** | ⚠️ Boilerplate | 🪶 **`_repr_png_()` cell rendering** |
+| **Live Interactive Viewer** | ❌ Opens an external photo viewer | 🪶 **Desktop window with pan, zoom and a pixel inspector** |
+| **Animation (WebP/APNG/GIF)** | ⚠️ GIF, limited WebP | 🪶 **Animated WebP, lossless APNG and GIF** |
+| **Rounded Rectangles** | ⚠️ Basic | 🪶 **Bezier rounded corners (`rx`, `ry`)** |
+| **Gradients** | ❌ None (manual loops) | 🪶 **Linear & Radial Gradients with stops** |
+| **Vector Paths** | ❌ Polylines only | 🪶 **Quadratic/Cubic Beziers & SVG `d` Paths** |
+| **Batch Processing** | ❌ One image at a time | 🪶 **`batch_resize` / `batch_blur` on all cores, GIL released** |
+| **Image Resizing** | ⚠️ Standard resampling | 🪶 **`fast_image_resize` (SIMD), see the benchmark below** |
+| **Blend Modes** | ⚠️ Basic alpha compositing | 🪶 **23 Blend Modes (Multiply, Screen, etc.)** |
+| **NumPy / Pillow Bridge** | — | 🪶 **`to_numpy`, `from_numpy`, `to_pillow`, `from_pillow`** |
 
 <p align="center">
-  <img src="assets/comparison_feather_vs_pillow.png" alt="Pillow vs Feather Subpixel Anti-Aliasing" width="95%" />
+  <img src="assets/comparison_feather_vs_pillow.png" alt="Pillow vs Feather anti-aliasing, same shapes, zoomed 6x" width="95%" />
   <br />
-  <em>Left: Pillow (jagged, staircase aliasing) &nbsp;•&nbsp; Right: Feather (smooth subpixel anti-aliasing with radial gradients & bezier curves)</em>
+  <em>The same circle and lines drawn by Pillow (left) and Feather (right); the boxed area is zoomed 6x. Made by <code>scripts/make_comparison.py</code>.</em>
 </p>
 
 ---
 
-## 📦 Installation
+## ⏱ Benchmark
 
-Install Feather directly from PyPI (pre-compiled standalone wheels available for Windows, Linux, and macOS):
+Real numbers from `python tests/benchmark.py` (median of 7 runs, Apple Silicon arm64, 10 cores, Python 3.12, Pillow 13). Run it yourself; results depend on your machine.
+
+| Task | Library | Time |
+|---|---|---|
+| 5,000 circles, 1000x1000 | Pillow (no anti-aliasing) | 6.9 ms |
+|  | Pillow 4x + LANCZOS (smooth) | 120.6 ms |
+|  | Feather (smooth) | 177.2 ms |
+| 2,500 rounded rects, 1000x1000 | Pillow (no anti-aliasing) | 71.3 ms |
+|  | Pillow 4x + LANCZOS (smooth) | 330.5 ms |
+|  | Feather (smooth) | 104.5 ms |
+| Resize 1920x1080 to 512x512, bilinear | Pillow | 3.5 ms |
+|  | Feather | 1.3 ms |
+| Resize 50 images to 256x256 | Pillow, one thread | 144.6 ms |
+|  | Feather `batch_resize`, all cores | 17.7 ms |
+
+Pillow's `ImageDraw` doesn't anti-alias, so the "4x + LANCZOS" row is the usual way to get smooth edges from Pillow: draw 4x bigger, then shrink. Feather is fastest at resizing and at rounded shapes; plain aliased Pillow is fastest for many small circles.
+
+---
+
+## 📦 Installation
 
 ```bash
 pip install feather-render
 ```
 
 <details>
-<summary><b>Alternative Installation Methods (Local Wheel / GitHub / Build from Source)</b></summary>
+<summary><b>Other ways (GitHub / Build from Source)</b></summary>
 
-### Option 2: Pre-built Binary Wheel (Offline / Releases)
-```bash
-# Install directly from the repository releases:
-pip install releases/feather_render-0.4.0-cp310-abi3-win_amd64.whl
-```
-*(Multi-platform wheels for Linux, macOS Apple Silicon/Intel, and Windows are also downloadable from the [GitHub Releases](https://github.com/Yannis-A-D/feather/releases) tab).*
-
-### Option 3: Direct from GitHub via pip
+### Direct from GitHub via pip
 ```bash
 pip install git+https://github.com/Yannis-A-D/feather.git
 ```
 
-### Option 4: Build from Source
+### Build from Source
 ```bash
 git clone https://github.com/Yannis-A-D/feather.git
 cd feather
 pip install maturin
 maturin develop --release
 ```
+
+Pre-built wheels are on the [GitHub Releases](https://github.com/Yannis-A-D/feather/releases) page.
 
 </details>
 
@@ -91,7 +105,7 @@ maturin develop --release
 
 ### 1. Typography & Multi-Line Text Boxes
 
-Feather includes built-in system font fallbacks and subpixel glyph rasterization powered by [`fontdue`](https://github.com/slimsag/fontdue):
+Feather includes built-in system font fallbacks and anti-aliased glyph rendering powered by [`fontdue`](https://github.com/slimsag/fontdue):
 
 ```python
 from feather import Canvas, Font
@@ -175,7 +189,7 @@ canvas.draw_svg_file("icons/badge.svg", x=300, y=100, width=150, height=150)
 
 ### 5. Modern Animation Exporter (`save_webp`, `save_apng`, `save_animation`)
 
-Render high-framerate multi-frame animations with full **32-bit RGBA alpha transparency** and up to **70% smaller file size** than GIF!
+Render multi-frame animations with full **32-bit RGBA alpha transparency**:
 
 ```python
 from feather import Canvas, save_animation, save_webp, save_apng, save_gif
@@ -190,7 +204,7 @@ for i in range(30):
         frame.draw_rounded_rect(-50, -50, 100, 100, rx=16, fill="#89b4fa")
     frames.append(frame)
 
-# 🌐 Animated WebP (68% smaller than GIF, full 32-bit truecolor & alpha!)
+# 🌐 Animated WebP (full 32-bit color & alpha)
 save_webp(frames, "animation.webp", fps=30, loop_count=0, lossless=True)
 
 # 🖼️ Animated PNG / APNG (lossless 32-bit RGBA for Discord/browsers)
@@ -202,21 +216,21 @@ save_animation(frames, "animation.webp", fps=30)
 
 | Format | Color Depth | Alpha Transparency | Compression | Best For |
 | :--- | :--- | :--- | :--- | :--- |
-| **WebP** | 32-bit Truecolor | ✅ Full 8-bit Alpha | **~68% smaller than GIF** | Web, Modern Apps |
+| **WebP** | 32-bit Truecolor | ✅ Full 8-bit Alpha | Usually smaller than GIF | Web, Modern Apps |
 | **APNG** | 32-bit Truecolor | ✅ Full 8-bit Alpha | Lossless Truecolor | Discord, Apple, High-DPI |
 | **GIF** | 8-bit (256 colors) | ❌ 1-bit Binary Only | Larger file size | Legacy fallback |
 
 <p align="center">
   <img src="assets/animated_radar.gif" alt="Feather Animated Radar Demo" width="480" />
   <br />
-  <em>Live 30 FPS multi-frame animation rendered directly with Feather</em>
+  <em>30 FPS animation rendered with Feather</em>
 </p>
 
 ---
 
 ### 6. Instant Live Interactive Window (`canvas.show()`, `show_interactive()`)
 
-Instead of Pillow's `image.show()` that dumps a temporary BMP to Windows Photo Viewer, Feather boots a **native 60 FPS desktop window**:
+Instead of Pillow's `image.show()` that dumps a temporary BMP to Windows Photo Viewer, Feather opens a **native desktop window**:
 
 <p align="center">
   <img src="assets/interactive_preview.png" alt="Feather Interactive Desktop Viewer" width="90%" />
@@ -248,7 +262,7 @@ show_interactive(frames, title="Signal Flow Simulation", fps=30)
 
 ### 7. CAD & Electronic Schematic Rendering
 
-Feather's subpixel anti-aliased vectors, transform matrix instancing, and SVG path parsing make it exceptionally suited for rendering high-precision CAD diagrams and electronic schematics without external software:
+Anti-aliased vectors, the transform stack and SVG path parsing make Feather a good fit for CAD diagrams and electronic schematics:
 
 <p align="center">
   <img src="assets/schematic_demo.png" alt="Feather CAD Circuit Schematic" width="95%" />
@@ -285,15 +299,15 @@ canvas.save("render.png")
 
 ---
 
-### 9. SIMD Resizing & Image Filters
+### 9. Resizing & Image Filters
 
 ```python
 img = Canvas.open("photo.png")
 
-# Ultra-fast SIMD resize (filters: 'bilinear', 'bicubic', 'lanczos3', 'nearest')
+# Resize (filters: 'nearest', 'box', 'bilinear', 'bicubic', 'lanczos3')
 thumbnail = img.resize(256, 256, filter="lanczos3")
 
-# Multi-threaded Gaussian Blur (GIL released)
+# Gaussian blur (batch_blur runs many images on all cores)
 blurred = img.blur(sigma=4.5)
 
 # Adjust brightness and contrast
@@ -360,7 +374,7 @@ donut.render().save("donut.png")
 
 # 🎯 4. Multi-Variable Spider / Radar Chart
 radar = charts.RadarChart(width=500, height=450, title="Engine Profile", theme="dark")
-radar.set_axes(["Anti-Aliasing", "SIMD", "Concurrency", "Filters", "Formats"])
+radar.set_axes(["Speed", "Quality", "Features", "Docs", "Tests"])
 radar.add_series("Feather", [98, 95, 92, 88, 94], color="#94e2d5")
 radar.render().save("radar.png")
 ```
@@ -369,12 +383,12 @@ radar.render().save("radar.png")
 
 ### 12. Generative Art & Precision Architectural CAD
 
-Feather's subpixel anti-aliasing renders hundreds of overlapping transparent curves and microscopic vector details with effortless optical fidelity:
+Anti-aliased, translucent strokes stay clean even when many curves overlap:
 
 <p align="center">
   <img src="assets/generative_waveform.png" alt="Feather Generative Harmonic Art" width="100%" />
   <br />
-  <em>120 overlapping harmonic splines rendered with subpixel transparency in 14 ms (see <code>examples/generative_art.py</code>)</em>
+  <em>90 translucent Bézier curves; the time printed in the corner is measured on each run (see <code>examples/generative_art.py</code>)</em>
 </p>
 
 <p align="center">
@@ -402,7 +416,7 @@ canvas  # 🪄 Instantly renders inline via native _repr_png_()!
 
 ### 14. Modern UI Component & Auto-Layout Engine (`feather.ui`)
 
-Design Figma-grade UI cards, glassmorphic containers, metric badges, and buttons with **automated padding and zero coordinate guesswork**:
+Build UI cards, containers, metric badges and buttons with **automatic padding and layout**:
 
 <p align="center">
   <img src="assets/ui_components_preview.png" alt="Feather UI Component Showcase" width="100%" />
@@ -417,9 +431,9 @@ from feather import ui
 card = ui.Card(width=360, padding=24, corner_radius=18, background="rgba(255, 255, 255, 0.04)")
 
 card.add(ui.Text("# $49 / month", size=24, color="#ffffff"))
-card.add(ui.Metric("1,650 FPS", label="SIMD Render Rate", trend="+420% vs Pillow"))
+card.add(ui.Metric("12,480", label="Monthly visitors", trend="+12%"))
 card.add(ui.Divider())
-card.add(ui.Text("- **Unlimited** vector raster passes\n- Full `resvg` SVG support\n- <color=#a6e3a1>60 FPS</color> live viewer"))
+card.add(ui.Text("- **Unlimited** projects\n- Full `resvg` SVG support\n- <color=#a6e3a1>Priority</color> support"))
 card.add(ui.Button("Upgrade to Pro", background=("#89b4fa", "#cba6f7"), corner_radius=10))
 
 # Render onto canvas or export directly
@@ -437,7 +451,7 @@ Render multi-style text strings in a single call without manual cursor math or m
 canvas.draw_markdown(
     "# Feather 0.4.3\n"
     "- Built with **Rust** and `tiny-skia` for maximum speed.\n"
-    "- Flawless <color=#89b4fa>subpixel anti-aliasing</color> & *soft edges*.\n"
+    "- Smooth <color=#89b4fa>anti-aliasing</color> & *soft edges*.\n"
     "- Automatic line wrapping and baseline alignment.",
     x=40, y=60, max_width=500, size=15.0
 )
@@ -445,27 +459,27 @@ canvas.draw_markdown(
 
 ---
 
-### 16. Multi-Core CLI Tool (`feather`)
+### 16. CLI Tool (`feather`)
 
-Installed directly with `pip install feather-render`, the `feather` command line tool provides instant SIMD image processing and telemetry right from your terminal:
+Installed directly with `pip install feather-render`, the `feather` command line tool processes images right from your terminal:
 
 ```bash
 # 🔍 Inspect image resolution, color memory, and aspect ratio
 feather info screenshot.png
 
-# ⚡ SIMD-accelerated image resize (AVX2 / NEON)
+# ⚡ Resize
 feather resize input.png --width 1920 --filter lanczos3 -o output.png
 
 # 📦 Fast format conversion (WebP, PNG, JPEG, BMP)
-feather convert hero.png -o hero.webp --quality 85
+feather convert hero.png -o hero.webp
 
-# 💧 Multi-threaded Rayon Gaussian Blur
+# 💧 Gaussian blur
 feather blur background.png --sigma 8.0 -o blurred.png
 
-# 🖥️ Open 60 FPS interactive desktop window with live pixel loupe
+# 🖥️ Open the interactive desktop window with pixel inspector
 feather view photo.png
 
-# 🚀 Run live hardware SIMD engine benchmark
+# 🚀 Quick local benchmark
 feather benchmark
 ```
 
@@ -473,7 +487,7 @@ feather benchmark
 
 ### 17. Animated Chart Transitions (`render_animation`)
 
-Bring your static dashboards to life. Every chart in `feather.charts` inherits the `AnimatableChartMixin`, enabling one-line smooth 60 FPS entrance transitions exported directly to **Animated WebP**, **lossless APNG**, or **GIF** with mathematical easing curves (`cubic_out`, `bounce_out`, `elastic_out`, `cubic_in_out`, `linear`):
+Bring your static dashboards to life. Every chart in `feather.charts` inherits the `AnimatableChartMixin`, enabling one-line eased entrance transitions exported directly to **Animated WebP**, **lossless APNG**, or **GIF** with mathematical easing curves (`cubic_out`, `bounce_out`, `elastic_out`, `cubic_in_out`, `linear`):
 
 <p align="center">
   <img src="assets/animated_chart_demo.webp" alt="Animated Chart Entrance Transition" width="85%" />
@@ -484,15 +498,15 @@ from feather.charts import BarChart
 
 bar = BarChart(
     width=800, height=450,
-    title="Throughput Acceleration (MB/s)",
-    subtitle="Smooth cubic ease-out entrance animation with subpixel pill caps",
+    title="Quarterly Revenue (sample data)",
+    subtitle="Cubic ease-out entrance animation",
     theme="dark",
 )
-bar.set_categories(["Raw Vectors", "Alpha Blend", "Gradients", "Batch Blur", "Font Rendering"])
-bar.add_series("Feather (SIMD)", [850, 720, 940, 680, 890], color="#89b4fa")
-bar.add_series("Pillow (Baseline)", [180, 150, 210, 110, 195], color="#f38ba8")
+bar.set_categories(["Q1", "Q2", "Q3", "Q4"])
+bar.add_series("2025", [420, 510, 480, 620], color="#89b4fa")
+bar.add_series("2026", [460, 580, 610, 700], color="#f38ba8")
 
-# Export directly to 60 FPS Animated WebP with bounce easing
+# Export directly to animated WebP with bounce easing
 bar.render_animation(
     "animated_chart.webp",
     duration_seconds=1.5,
@@ -534,12 +548,34 @@ html_str = canvas.to_html(title="Telemetry View")
 
 ---
 
+### 19. Isometric Block Scenes (`feather.iso`)
+
+Render voxel / block scenes in a crisp isometric style: three fixed face shades, hidden faces culled, nearer blocks drawn over farther ones, and optional 16x16 pixel textures per block.
+
+<p align="center">
+  <img src="assets/isometric_demo.png" alt="Isometric block scene rendered with feather.iso" width="90%" />
+  <br />
+  <em>A small textured scene, 1,041 blocks (see <code>examples/isometric_demo.py</code>)</em>
+</p>
+
+```python
+from feather import iso
+
+blocks = {(x, 0, z): "#5da13a" for x in range(8) for z in range(8)}   # grass floor
+blocks.update({(3, y, 3): (120, 85, 50) for y in range(1, 4)})           # a wooden post
+iso.render(blocks, block_size=32).save("scene.png")
+```
+
+Axes: x east, z south, y up. Block values are a color (`"#rrggbb"` or `(r, g, b)`) or a small `Canvas` used as a texture.
+
+---
+
 ## 🏗 Architecture
 
-- **Rasterizer Engine**: Built on [`tiny-skia`](https://github.com/RazrFalcon/tiny-skia), a pure Rust port of Google's Skia software rasterizer. Features full SIMD optimizations for AVX2, SSE4.1, and ARM Neon.
-- **SVG Engine**: Integrated [`resvg`](https://github.com/RazrFalcon/resvg) for 100% pure Rust, zero-dependency SVG vector document rasterization.
-- **Font Engine**: Powered by [`fontdue`](https://github.com/slimsag/fontdue) for subpixel glyph coverage rasterization and text measurement.
-- **Resampling Pipeline**: Uses [`fast_image_resize`](https://github.com/Cykooz/fast_image_resize) for blazing-fast SIMD image convolutions.
+- **Rasterizer Engine**: Built on [`tiny-skia`](https://github.com/RazrFalcon/tiny-skia), a pure Rust port of Google's Skia software rasterizer.
+- **SVG Engine**: Integrated [`resvg`](https://github.com/RazrFalcon/resvg) for pure-Rust SVG rendering (no Cairo).
+- **Font Engine**: Powered by [`fontdue`](https://github.com/slimsag/fontdue) for anti-aliased glyph rasterization and text measurement.
+- **Resampling Pipeline**: Uses [`fast_image_resize`](https://github.com/Cykooz/fast_image_resize) for SIMD image resampling.
 - **Concurrency**: Work-stealing thread pools powered by [`rayon`](https://github.com/rayon-rs/rayon).
 - **Color Engine**: Parses CSS hex, rgb, rgba, hsl, and named colors via [`csscolorparser`](https://github.com/mazznoer/csscolorparser-rs).
 

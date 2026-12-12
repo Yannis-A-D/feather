@@ -11,6 +11,12 @@ import feather
 from feather import Canvas
 
 
+def _sibling_path(path: str, prefix: str) -> str:
+    """Default output next to the input file, not in the current directory."""
+    head, tail = os.path.split(path)
+    return os.path.join(head, prefix + tail)
+
+
 def cmd_info(args):
     if not os.path.exists(args.input):
         print(f"Error: File '{args.input}' does not exist.")
@@ -36,11 +42,15 @@ def cmd_resize(args):
         print(f"Error: File '{args.input}' does not exist.")
         sys.exit(1)
 
-    output = args.output or f"resized_{os.path.basename(args.input)}"
+    if not (args.width or args.height) or (args.width or 0) < 0 or (args.height or 0) < 0:
+        print("Error: give a positive --width and/or --height.")
+        sys.exit(1)
+
+    output = args.output or _sibling_path(args.input, "resized_")
     c = Canvas.open(args.input)
 
-    w = args.width or int(c.width * (args.height / c.height))
-    h = args.height or int(c.height * (args.width / c.width))
+    w = args.width or max(1, round(c.width * (args.height / c.height)))
+    h = args.height or max(1, round(c.height * (args.width / c.width)))
 
     t0 = time.perf_counter()
     resized = c.resize(w, h, filter=args.filter)
@@ -59,6 +69,9 @@ def cmd_convert(args):
     base, _ = os.path.splitext(args.input)
     fmt = args.format.lower().lstrip(".")
     output = args.output or f"{base}.{fmt}"
+    if os.path.abspath(output) == os.path.abspath(args.input):
+        print(f"Error: output '{output}' would overwrite the input; pass -o.")
+        sys.exit(1)
 
     t0 = time.perf_counter()
     c = Canvas.open(args.input)
@@ -74,7 +87,7 @@ def cmd_blur(args):
         print(f"Error: File '{args.input}' does not exist.")
         sys.exit(1)
 
-    output = args.output or f"blurred_{os.path.basename(args.input)}"
+    output = args.output or _sibling_path(args.input, "blurred_")
     c = Canvas.open(args.input)
 
     t0 = time.perf_counter()
@@ -92,7 +105,7 @@ def cmd_view(args):
         sys.exit(1)
 
     c = Canvas.open(args.input)
-    print(f"[VIEWER] Opening 60 FPS interactive desktop window for: {args.input}")
+    print(f"[VIEWER] Opening interactive desktop window for: {args.input}")
     c.show(title=f"Feather Viewer - {os.path.basename(args.input)}")
 
 
@@ -170,7 +183,7 @@ def main():
     p_blur.add_argument("-o", "--output", help="Output path")
 
     # view
-    p_view = subparsers.add_parser("view", help="Open image in 60 FPS interactive desktop window")
+    p_view = subparsers.add_parser("view", help="Open image in the interactive desktop window")
     p_view.add_argument("input", help="Path to input image")
 
     # benchmark

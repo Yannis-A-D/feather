@@ -6,6 +6,7 @@ touch support, and a real-time pixel inspector loupe HUD.
 
 from __future__ import annotations
 import base64
+import html
 import os
 import tempfile
 from typing import TYPE_CHECKING
@@ -30,6 +31,7 @@ def generate_interactive_html(canvas: Canvas, title: str = "Feather Interactive 
             except OSError:
                 pass
 
+    title = html.escape(title)
     width = canvas.width
     height = canvas.height
 

@@ -105,6 +105,11 @@ class Text(Element):
                 default_color=self.color,
                 line_spacing=self.line_spacing,
             )
+        elif self.max_width:
+            canvas.draw_text_box(
+                self.text, x, y, self.max_width,
+                size=self.size, color=self.color, line_spacing=self.line_spacing,
+            )
         else:
             canvas.draw_text(self.text, x=x, y=y, size=self.size, color=self.color)
 

@@ -1,6 +1,6 @@
 """
 Feather 0.4.0 Interactive Viewer Demo
-Demonstrates the real-time 60 FPS desktop window viewer:
+Demonstrates the live desktop window viewer:
 - Interactive Pan: Left-click and drag
 - Smooth Zoom: Mouse wheel (centered at cursor)
 - Live Pixel Loupe: Hovering displays (X, Y) and RGBA/Hex color live in title bar
@@ -30,9 +30,9 @@ def run_interactive_demo():
                 c.draw_circle(x, y, 1.0, fill="#252a38")
 
         # 2. Header HUD
-        c.draw_rounded_rect(30, 25, 460, 65, rx=8, fill="#1e2433", stroke="#63b3ed", stroke_width=1.5)
-        c.draw_text("FEATHER 0.4.0 INTERACTIVE VIEWER", 45, 40, size=16, color="#f0f4f8", font=font)
-        c.draw_text("Scroll: Zoom | Drag: Pan | Space: Play/Pause | R: Reset | S: Save", 45, 65, size=11, color="#94a3b8", font=font)
+        c.draw_rounded_rect(30, 25, 640, 76, rx=8, fill="#1e2433", stroke="#63b3ed", stroke_width=1.5)
+        c.draw_text("FEATHER INTERACTIVE VIEWER", 45, 36, size=20, color="#f0f4f8", font=font)
+        c.draw_text("Scroll: zoom · Drag: pan · Space: play/pause · R: reset · S: save", 45, 68, size=16, color="#94a3b8", font=font)
 
         # 3. Rotating radar / signal beacon in center
         cx, cy = 450, 320
@@ -50,14 +50,14 @@ def run_interactive_demo():
         blip1_y = cy + math.sin(t * 0.5) * 80
         c.draw_glow(blip1_x, blip1_y, radius=12, blur=15.0, color="rgba(245, 101, 101, 0.7)")
         c.draw_circle(blip1_x, blip1_y, 4, fill="#f56565")
-        c.draw_text("BLIP_ALPHA", blip1_x + 8, blip1_y - 6, size=10, color="#f56565", font=font)
+        c.draw_text("BLIP_ALPHA", blip1_x + 10, blip1_y - 10, size=16, color="#f56565", font=font)
 
         # IC Box with pulsating bus activity
-        c.draw_rounded_rect(650, 240, 180, 160, rx=8, fill="#1e2433", stroke="#a0aec0", stroke_width=2.0)
-        c.draw_text("SIGNAL_DSP_CORE", 670, 260, size=13, color="#f0f4f8", font=font)
+        c.draw_rounded_rect(640, 240, 220, 160, rx=8, fill="#1e2433", stroke="#a0aec0", stroke_width=2.0)
+        c.draw_text("SIGNAL_DSP_CORE", 656, 256, size=17, color="#f0f4f8", font=font)
         activity_color = "#48c78e" if (i % 6 < 3) else "#ecc94b"
         c.draw_circle(670, 300, 5, fill=activity_color)
-        c.draw_text(f"CLK: {50 + (i*2)%20} MHz", 685, 294, size=11, color="#cbd5e0", font=font)
+        c.draw_text(f"CLK: {50 + (i*2)%20} MHz", 685, 290, size=16, color="#cbd5e0", font=font)
 
         frames.append(c)
 

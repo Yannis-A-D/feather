@@ -148,11 +148,10 @@ impl Path {
         if let Some(finished) = &self.finished {
             return Some(finished.clone());
         }
-        if let Some(builder) = self.builder.take() {
-            let path = builder.finish();
-            self.finished = path.clone();
-            return path;
-        }
-        None
+        // Keep the builder if finishing fails, so a failed draw doesn't erase the path.
+        let path = self.builder.as_ref()?.clone().finish()?;
+        self.builder = None;
+        self.finished = Some(path.clone());
+        Some(path)
     }
 }

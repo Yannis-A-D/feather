@@ -1,15 +1,19 @@
 """
 Feather Schematic Rendering Demo
-Demonstrates rendering high-precision CAD / electrical schematics with subpixel
-anti-aliasing, transform matrix instancing, SVG paths, and typography.
+Renders an electrical schematic with anti-aliased wires, transform-instanced
+component symbols, SVG paths and text, at 2x resolution.
 """
 
 import math
-from feather import Canvas, Font
+import os
+from feather import Font
+from _hidpi import HiDPICanvas
 
-def render_schematic(out_path="schematic_output.png"):
+DEFAULT_OUT = os.path.join(os.path.dirname(__file__), "..", "assets", "schematic_demo.png")
+
+def render_schematic(out_path=DEFAULT_OUT):
     width, height = 1200, 800
-    canvas = Canvas(width, height, background="#161922")  # Dark CAD canvas
+    canvas = HiDPICanvas(width, height, background="#161922")  # Dark CAD canvas
     font = Font.default_font()
 
     # Colors
@@ -28,13 +32,8 @@ def render_schematic(out_path="schematic_output.png"):
         for y in range(0, height, 25):
             canvas.draw_circle(x, y, 1.0, fill=GRID_COLOR)
 
-    # 2. Title Block
-    canvas.draw_rounded_rect(30, 30, 440, 75, rx=8, fill=CHIP_BG, stroke=CHIP_BORDER, stroke_width=1.5)
-    canvas.draw_text("NON-INVERTING OP-AMP AMPLIFIER", 50, 48, size=18, color=TEXT_MAIN, font=font)
-    canvas.draw_text("FEATHER CAD ENGINE • HIGH-DPI ANTI-ALIASED SCHEMATIC", 50, 75, size=11, color=TEXT_DIM, font=font)
-
     # --- Reusable Component Symbol Helpers via Matrix Transforms ---
-    def draw_resistor(x, y, angle_deg=0, label="R", value="10k"):
+    def draw_resistor(x, y, angle_deg=0, label="R", value="10k", label_side=-1):
         canvas.save_state()
         canvas.translate(x, y)
         canvas.rotate(angle_deg)
@@ -46,12 +45,15 @@ def render_schematic(out_path="schematic_output.png"):
         canvas.draw_line(30, 0, 50, 0, stroke=WIRE_COLOR, stroke_width=2.0)
         canvas.restore_state()
 
-        # Labels positioned perpendicular to component
-        rad = math.radians(angle_deg)
-        lx = x - math.sin(rad) * 26
-        ly = y + math.cos(rad) * 26
-        canvas.draw_text(label, lx - 18, ly - 8, size=13, color=TEXT_MAIN, font=font)
-        canvas.draw_text(value, lx - 18, ly + 9, size=11, color=TEXT_ACCENT, font=font)
+        # Labels beside a vertical part (right-aligned), below a horizontal one
+        if angle_deg % 180:
+            for text, dy, size, col in ((label, -22, 17, TEXT_MAIN), (value, 2, 16, TEXT_ACCENT)):
+                tw, _ = canvas.measure_text(text, size=size, font=font)
+                tx = x + 24 if label_side > 0 else x - 24 - tw
+                canvas.draw_text(text, tx, y + dy, size=size, color=col, font=font)
+        else:
+            canvas.draw_text(label, x - 30, y + 20, size=17, color=TEXT_MAIN, font=font)
+            canvas.draw_text(value, x - 30, y + 42, size=16, color=TEXT_ACCENT, font=font)
 
     def draw_capacitor(x, y, angle_deg=0, label="C", value="100nF"):
         canvas.save_state()
@@ -65,8 +67,8 @@ def render_schematic(out_path="schematic_output.png"):
         canvas.draw_line(8, -18, 8, 18, stroke=WIRE_COLOR, stroke_width=2.5)
         canvas.restore_state()
 
-        canvas.draw_text(label, x - 18, y - 35, size=13, color=TEXT_MAIN, font=font)
-        canvas.draw_text(value, x - 18, y + 26, size=11, color=TEXT_ACCENT, font=font)
+        canvas.draw_text(label, x - 12, y - 44, size=17, color=TEXT_MAIN, font=font)
+        canvas.draw_text(value, x - 20, y + 24, size=16, color=TEXT_ACCENT, font=font)
 
     def draw_gnd(x, y):
         canvas.draw_line(x, y, x, y + 15, stroke=GND_COLOR, stroke_width=2.0)
@@ -85,11 +87,11 @@ def render_schematic(out_path="schematic_output.png"):
     # Op-amp polarity labels
     canvas.draw_text("+", op_x - 50, op_y - 35, size=20, color=TEXT_MAIN, font=font)
     canvas.draw_text("-", op_x - 50, op_y + 15, size=22, color=TEXT_MAIN, font=font)
-    canvas.draw_text("U1:A", op_x - 22, op_y - 12, size=12, color=TEXT_DIM, font=font)
-    canvas.draw_text("LM358", op_x - 26, op_y + 4, size=12, color=TEXT_DIM, font=font)
+    canvas.draw_text("U1:A", op_x - 30, op_y - 18, size=16, color=TEXT_DIM, font=font)
+    canvas.draw_text("LM358", op_x - 30, op_y + 2, size=16, color=TEXT_DIM, font=font)
 
     # 4. Wiring: Input Stage
-    canvas.draw_text("SIGNAL IN", 180, 360, size=13, color=TEXT_ACCENT, font=font)
+    canvas.draw_text("SIGNAL IN", 160, 365, size=16, color=TEXT_ACCENT, font=font)
     canvas.draw_line(260, 375, 340, 375, stroke=WIRE_COLOR, stroke_width=2.0)
     
     # Input AC-coupling Capacitor C1
@@ -112,7 +114,7 @@ def render_schematic(out_path="schematic_output.png"):
     
     # R1 to GND (from 520, 520 down)
     canvas.draw_line(520, 520, 520, 560, stroke=WIRE_COLOR, stroke_width=2.0)
-    draw_resistor(520, 610, angle_deg=90, label="R1", value="1k")
+    draw_resistor(520, 610, angle_deg=90, label="R1", value="1k", label_side=1)
     canvas.draw_line(520, 660, 520, 690, stroke=GND_COLOR, stroke_width=2.0)
     draw_gnd(520, 690)
 
@@ -133,21 +135,21 @@ def render_schematic(out_path="schematic_output.png"):
     canvas.draw_line(930, 400, 1020, 400, stroke=WIRE_COLOR, stroke_width=2.0)
     
     # Output terminal badge
-    canvas.draw_rounded_rect(1025, 382, 130, 36, rx=6, fill=CHIP_BG, stroke=WIRE_COLOR, stroke_width=1.5)
-    canvas.draw_text("V_OUT (Av = 11)", 1038, 393, size=12, color=TEXT_MAIN, font=font)
+    canvas.draw_rounded_rect(1020, 380, 150, 40, rx=6, fill=CHIP_BG, stroke=WIRE_COLOR, stroke_width=1.5)
+    canvas.draw_text("V_OUT", 1036, 390, size=17, color=TEXT_MAIN, font=font)
 
     # 7. Power Rail Annotations (VCC / -VCC)
     canvas.draw_line(op_x, op_y - 30, op_x, op_y - 80, stroke=POWER_COLOR, stroke_width=2.0)
     canvas.draw_line(op_x - 10, op_y - 80, op_x + 10, op_y - 80, stroke=POWER_COLOR, stroke_width=2.0)
-    canvas.draw_text("+12V (VCC)", op_x - 35, op_y - 102, size=12, color=POWER_COLOR, font=font)
+    canvas.draw_text("+12V (VCC)", op_x - 42, op_y - 108, size=16, color=POWER_COLOR, font=font)
 
-    canvas.draw_line(op_x, op_y + 30, op_x, op_y + 80, stroke=GND_COLOR, stroke_width=2.0)
-    draw_gnd(op_x, op_y + 80)
+    canvas.draw_line(op_x, op_y + 30, op_x, op_y + 55, stroke=GND_COLOR, stroke_width=2.0)
+    draw_gnd(op_x, op_y + 55)
 
     # 8. Digital MCU Header / Connector Box
     ic_x, ic_y = 100, 520
     canvas.draw_rounded_rect(ic_x, ic_y, 160, 190, rx=6, fill=CHIP_BG, stroke=CHIP_BORDER, stroke_width=2.0)
-    canvas.draw_text("MCU_HEADER", ic_x + 24, ic_y + 16, size=14, color=TEXT_MAIN, font=font)
+    canvas.draw_text("MCU_HEADER", ic_x + 18, ic_y + 14, size=17, color=TEXT_MAIN, font=font)
 
     pins = [
         ("P0.1 (DAC)", POWER_COLOR),
@@ -159,9 +161,16 @@ def render_schematic(out_path="schematic_output.png"):
         py = ic_y + 55 + i * 34
         canvas.draw_line(ic_x + 160, py, ic_x + 185, py, stroke=pcol, stroke_width=2.0)
         canvas.draw_circle(ic_x + 185, py, 3.0, fill=pcol)
-        canvas.draw_text(pin_label, ic_x + 18, py - 6, size=11, color=TEXT_DIM, font=font)
+        canvas.draw_text(pin_label, ic_x + 18, py - 10, size=16, color=TEXT_DIM, font=font)
 
-    # Save output
+    # Crop the empty band above the circuit (a multiple of the 25 px grid), then add the title block
+    sheet = HiDPICanvas(width, 680, background="#161922")
+    sheet.draw_image(canvas, 0, -125)
+    canvas = sheet
+    canvas.draw_rounded_rect(30, 30, 480, 88, rx=8, fill=CHIP_BG, stroke=CHIP_BORDER, stroke_width=1.5)
+    canvas.draw_text("NON-INVERTING OP-AMP AMPLIFIER", 50, 46, size=22, color=TEXT_MAIN, font=font)
+    canvas.draw_text("Gain Av = 1 + R2/R1 = 11  ·  drawn with Feather", 50, 80, size=16, color=TEXT_DIM, font=font)
+
     canvas.save(out_path)
     print(f"Schematic successfully generated -> {out_path}")
 

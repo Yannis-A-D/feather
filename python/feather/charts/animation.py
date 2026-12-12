@@ -64,6 +64,7 @@ EASING_MAP = {
     "cubic_out": ease_out_cubic,
     "ease_out_cubic": ease_out_cubic,
     "cubic_in_out": ease_in_out_cubic,
+    "ease_in_out_cubic": ease_in_out_cubic,
     "bounce_out": ease_out_bounce,
     "ease_out_bounce": ease_out_bounce,
     "elastic_out": ease_out_elastic,
@@ -119,20 +120,23 @@ class AnimatableChartMixin:
         # Shallow copy or clone chart to preserve original data
         clone = copy.copy(self)
 
-        if chart_type in ("BarChart", "AreaChart", "LineChart", "RadarChart"):
+        if hasattr(self, "series"):
             # Deepcopy series values
             clone.series = []
             for s in self.series:
                 s_copy = dict(s)
                 s_copy["values"] = [v * progress for v in s["values"]]
                 clone.series.append(s_copy)
+            # Pin the axis scale to the final data, else every frame renormalizes to full size
+            clone._scale_values = [v for s in self.series for v in s["values"]]
 
-            if chart_type == "BarChart" and progress < 0.2:
+            if hasattr(self, "show_values") and progress < 0.2:
                 clone.show_values = False
 
             return clone.render()
 
-        elif chart_type in ("DonutChart", "PieChart"):
+        elif hasattr(self, "slices"):
+            clone._scale_values = [s["value"] for s in self.slices]
             clone.slices = []
             for s in self.slices:
                 s_copy = dict(s)
@@ -140,7 +144,7 @@ class AnimatableChartMixin:
                 clone.slices.append(s_copy)
             return clone.render()
 
-        elif chart_type == "Gauge":
+        elif hasattr(self, "value") and hasattr(self, "min_value"):
             target_val = self.value
             clone.value = self.min_value + (target_val - self.min_value) * progress
             return clone.render()
@@ -170,6 +174,7 @@ class AnimatableChartMixin:
             end_pause_seconds=end_pause_seconds,
         )
 
+        output_path = os.fspath(output_path)
         ext = os.path.splitext(output_path)[1].lower()
 
         if ext == ".webp":

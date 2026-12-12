@@ -20,11 +20,19 @@ pub fn show_interactive(
         ));
     }
 
+    // All frames must share frame 0's size: it is used to index every frame's pixels.
+    crate::animation::validate_frames(&frames)?;
     let cw = frames[0].pixmap.width() as usize;
     let ch = frames[0].pixmap.height() as usize;
 
     let target_w = window_width.unwrap_or_else(|| cw.clamp(640, 1400));
     let target_h = window_height.unwrap_or_else(|| ch.clamp(480, 900));
+    if !(1..=16384).contains(&target_w) || !(1..=16384).contains(&target_h) {
+        return Err(pyo3::exceptions::PyValueError::new_err(format!(
+            "Window size must be between 1 and 16384 pixels per side, got {}x{}",
+            target_w, target_h
+        )));
+    }
 
     let window_opts = WindowOptions {
         resize: true,
@@ -59,6 +67,11 @@ pub fn show_interactive(
 
     while window.is_open() && !window.is_key_down(Key::Escape) && !window.is_key_down(Key::Q) {
         let (vw, vh) = window.get_size();
+        if vw == 0 || vh == 0 {
+            // Minimized / zero-size window: nothing to draw (par_chunks_exact_mut(0) would panic).
+            window.update();
+            continue;
+        }
         if buffer.len() != vw * vh {
             buffer.resize(vw * vh, 0);
         }

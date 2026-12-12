@@ -64,7 +64,8 @@ class DonutChart(AnimatableChartMixin):
         if not self.slices:
             return canvas
 
-        total = sum(s["value"] for s in self.slices)
+        # Negative slices can't be drawn; treat them as zero so angles never run backwards
+        total = sum(max(0.0, v) for v in getattr(self, "_scale_values", None) or [s["value"] for s in self.slices])
         if total <= 0:
             return canvas
 
@@ -79,11 +80,12 @@ class DonutChart(AnimatableChartMixin):
         slice_gap = 0.025 if len(self.slices) > 1 else 0.0
 
         for s in self.slices:
-            fraction = s["value"] / total
+            fraction = max(0.0, s["value"]) / total
             angle_span = fraction * 2.0 * math.pi
 
             a1 = start_angle + slice_gap
-            a2 = start_angle + angle_span - slice_gap
+            # An arc whose end equals its start draws nothing, so stop just short of a full turn
+            a2 = min(start_angle + angle_span - slice_gap, a1 + 2.0 * math.pi - 1e-3)
 
             if a2 > a1:
                 # Calculate outer coordinates
@@ -121,7 +123,8 @@ class DonutChart(AnimatableChartMixin):
 
         # Center Text (KPI / Total)
         if self.cutout_ratio > 0.4:
-            display_text = self.center_text or f"{int(round(total)):,}"
+            shown_total = sum(max(0.0, s["value"]) for s in self.slices)
+            display_text = self.center_text or f"{int(round(shown_total)):,}"
             display_subtext = self.center_subtext or "Total"
 
             # Center approximation
@@ -136,7 +139,7 @@ class DonutChart(AnimatableChartMixin):
 
         for i, s in enumerate(self.slices):
             ly = leg_start_y + i * 26.0
-            pct = (s["value"] / total) * 100.0
+            pct = (max(0.0, s["value"]) / total) * 100.0
 
             # Color pill
             canvas.draw_rounded_rect(leg_x, ly + 2.0, 10.0, 10.0, rx=3.0, fill=s["color"])

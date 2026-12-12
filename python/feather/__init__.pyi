@@ -153,8 +153,8 @@ class Canvas:
         svg_content: str,
         x: float = 0.0,
         y: float = 0.0,
-        width: Optional[f32] = None,
-        height: Optional[f32] = None,
+        width: Optional[float] = None,
+        height: Optional[float] = None,
     ) -> None: ...
 
     def draw_svg_file(
@@ -167,7 +167,7 @@ class Canvas:
     ) -> None: ...
 
     # Basic Drawing Primitives
-    def fill(self, color: ColorType) -> None: ...
+    def fill(self, color_obj: ColorType) -> None: ...
     def clear(self) -> None: ...
 
     def draw_rect(
